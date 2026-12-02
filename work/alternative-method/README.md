@@ -109,6 +109,39 @@ pares `(grupo, copia)` da instância. Passe essa permutação diretamente a
 indivíduo, some os custos dos caminhões retornados. `ordem_ffd()` fornece
 uma ordem inicial para incluir na população.
 
+## Executar a busca local
+
+Na raiz do repositório, execute o primeiro comando para ver as cargas e os
+custos de uma instância. O segundo avalia as 111 instâncias e grava uma linha
+por instância em `data/results/busca_local_metrics.csv`.
+
+```bash
+devenv shell -- python work/alternative-method/busca_local.py City_1_2022-04-05
+devenv shell -- python work/alternative-method/busca_local.py --todas
+```
+
+As duas estratégias partem da mesma FFD e examinam dois movimentos:
+
+1. **Transferir um pacote.** Move um pacote entre dois caminhões abertos,
+   recalcula o tipo viável mais barato para as cargas afetadas e remove o
+   caminhão de origem se ele ficar vazio.
+2. **Esvaziar um caminhão.** Tenta redistribuir todos os seus pacotes entre
+   os demais caminhões. Para cada pacote, escolhe o destino viável com o
+   menor acréscimo de custo. Se algum pacote ficar sem destino, descarta a
+   tentativa inteira. Essa regra gulosa avalia uma redistribuição por origem.
+
+A primeira descida aceita a primeira redução de custo encontrada, examinando
+as transferências individuais antes dos esvaziamentos. A máxima descida
+avalia os movimentos gerados e escolhe o de maior economia na rodada.
+Após cada melhoria, a busca recomeça a partir da nova solução. Ela termina
+quando nenhum dos movimentos examinados reduz o custo.
+
+O CSV identifica a instância e o custo ótimo do Gurobi. Para cada método
+(`ffd`, `primeira` e `maxima`), registra o custo, o gap percentual e o tempo
+em segundos. Os tempos das descidas começam com a FFD pronta. Para obter o
+tempo de construção e melhoria, some `tempo_ffd_s` a `tempo_primeira_s` ou
+a `tempo_maxima_s`, conforme a estratégia.
+
 # Results
 
 A FFD foi executada nas 111 instâncias. Em cada uma, o script conferiu se os
@@ -145,12 +178,28 @@ $$
 
 # Assessment
 
-A construtiva já fornece uma solução inicial e uma linha de base para as
-111 instâncias. As 24 instâncias com custo acima do ótimo permitem avaliar
-em quais casos a redistribuição de pacotes ou a mudança de ordem reduz o
-custo da frota.
+## Comparação da busca local com a FFD
+
+| Método | Instâncias no ótimo do Gurobi | Gap médio nas 111 instâncias |
+|---|---:|---:|
+| FFD | 87 | 1,23% |
+| Primeira descida | 89 | 1,11% |
+| Máxima descida | 89 | 1,11% |
+
+As duas descidas chegaram ao mesmo custo em cada instância. Das 24 em que a
+FFD ficou acima do ótimo, a busca local atingiu o ótimo em duas. Os valores
+abaixo estão em dólares, arredondados aos centavos.
+
+| Instância | Custo da FFD | Custo após a busca local | Economia |
+|---|---:|---:|---:|
+| `City_1_2022-04-05` | 11.087,67 | 10.415,69 | 671,98 |
+| `City_54_2022-04-05` | 37.887,05 | 35.442,73 | 2.444,33 |
+
+Nas 22 instâncias restantes acima do ótimo, a busca terminou sem encontrar
+uma melhoria com os movimentos examinados. Em `City_10_2022-04-05`, a própria
+FFD já atingiu o ótimo de US$ 32.075,55. Ambas as descidas mantiveram a
+distribuição `[21, 21, 11]`.
 
 A comparação final do grupo incluirá custo, gap e tempo de execução.
-O CSV atual da FFD registra os custos e o gap. A medição de tempo ainda
-será incorporada à comparação entre os três métodos. Para o evolutivo,
-o plano prevê dez sementes por instância.
+O CSV da busca local já reúne essas medidas para a FFD e as duas descidas.
+Para o evolutivo, o plano prevê dez sementes por instância.
