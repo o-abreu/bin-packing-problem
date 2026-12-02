@@ -18,7 +18,7 @@ capacidade de peso, a janela de consolidação de 4 horas e os prazos de entrega
 |---|---|---|
 | 1. Heurística construtiva | Wiltord | Construir uma solução inicial por First Fit Decreasing (FFD) e medir seu custo nas 111 instâncias. |
 | 2. Busca local | Gabriel | Partir da solução FFD e comparar primeira descida e máxima descida. Os movimentos incluem redistribuir pacotes entre caminhões e tentar esvaziar um caminhão inteiro. |
-| 3. Algoritmo evolutivo | Eduarda | Representar cada indivíduo por uma ordem dos pacotes e avaliar seu custo com o decodificador compartilhado. O plano inclui cruzamento OX, mutação por troca, elitismo e a ordem FFD na população inicial. |
+| 3. Algoritmo evolutivo | Eduarda | Representar cada indivíduo por uma ordem dos pacotes e pelo tipo máximo de caminhão de cada carga, e avaliar seu custo com o decodificador compartilhado. O plano inclui cruzamento OX, mutação por troca, elitismo e a solução FFD na população inicial. |
 
 Os resultados dos métodos serão comparados na seção 4 do relatório e na segunda
 apresentação. Os custos ótimos de referência estão em
@@ -109,6 +109,68 @@ pares `(grupo, copia)` da instância. Passe essa permutação diretamente a
 indivíduo, some os custos dos caminhões retornados. `ordem_ffd()` fornece
 uma ordem inicial para incluir na população.
 
+## Algoritmo evolutivo (Eduarda)
+
+### Decisões de projeto
+
+1. **Representação em duas partes.** Cada indivíduo é um par
+   `(ordem, tipo_max)`. `ordem` é uma permutação dos pares `(grupo, copia)`
+   da instância. `tipo_max[j]` é o índice do tipo mais caro que a carga j pode
+   usar, na lista de tipos permitidos ordenada por custo por quilômetro. O
+   vetor tem m posições, com o m da seção "Número de caminhões e limite de
+   custo" (UB = custo da FFD). A ordem sozinha não basta (ver Evidências).
+2. **Decodificador.** First Fit sobre `ordem`, como em `decodificar()`, mas a
+   carga j só testa `tipos[: tipo_max[j] + 1]` em `tipo_para_carga()`. Uma
+   carga além do vetor, ou cujo tipo máximo não comporta nem o primeiro
+   pacote, usa todos os tipos. Todo indivíduo é viável e `construtiva.py` não
+   muda.
+3. **Fitness.** Soma dos custos das cargas, a minimizar, com cache dos
+   indivíduos já avaliados.
+4. **População inicial (30 indivíduos).** A solução FFD (`ordem_ffd()` com
+   todos os tipos máximos no tipo mais caro), cerca de metade com
+   `ordem_ffd()` e tipos máximos sorteados, e o restante com ordem e tipos
+   máximos sorteados.
+5. **Operadores.** Seleção por torneio de 3. Cruzamento OX (_order
+   crossover_) na ordem e uniforme nos tipos máximos, com taxa 0,9. Mutação
+   por troca ou inserção na ordem (probabilidade 0,3 por filho) e por um tipo
+   acima ou abaixo em cada gene de `tipo_max` (probabilidade 1/m). Elitismo
+   dos 2 melhores: como a FFD está na população inicial, o custo final nunca
+   supera o da FFD.
+6. **Parada e repetições.** 200 gerações, 50 gerações sem melhora ou 30 s, o
+   que ocorrer primeiro, com 10 sementes por instância (0 a 9). O custo do
+   Gurobi entra só na análise, nunca no critério de parada.
+7. **Busca local (opcional).** Se a etapa 2 ficar pronta a tempo, ela é
+   aplicada ao melhor filho de cada geração (algoritmo memético).
+
+### Passos
+
+1. `work/alternative-method/evolutivo.py`: importa `ordem_ffd` e
+   `tipo_para_carga` de `construtiva.py` e implementa o decodificador, os
+   operadores e o laço do algoritmo. O benchmark só roda ao chamar `main()`,
+   como na construtiva.
+2. Teste em `City_1_2022-04-05`, `City_49_2022-04-05` e `City_36_2022-04-07`:
+   custo menor ou igual ao da FFD e a mesma conferência de identificadores de
+   pacotes da construtiva.
+3. Benchmark nas 111 instâncias com 10 sementes. Saída em
+   `data/results/evolutivo_metrics.csv` (colunas `instancia`, `semente`,
+   `custo_evolutivo`, `custo_otimo`, `gap_pct`, `tempo_s`), com os parâmetros
+   em `data/results/protocolo_evolutivo.json`.
+4. Comparação entre evolutivo, FFD e solvers (custo, gap e tempo) para a §4 do
+   relatório e a segunda apresentação.
+
+### Evidências verificadas (2026-12-02, protótipo fora do devenv)
+
+- Em `City_1_2022-04-05` e `City_53_2022-04-05`, 200 ordens aleatórias deram,
+  todas, o custo da FFD: com pacotes idênticos, qualquer ordem gera a mesma
+  distribuição.
+- Das 24 instâncias com custo acima do ótimo, 8 têm um único grupo, entre elas
+  as três de maior gap (19,23%).
+- `ordem_ffd()` com todos os tipos máximos no tipo mais caro reproduz o custo
+  da FFD nas 111 instâncias.
+- Sem evolução, 300 amostras por instância (ordem da FFD, com uma troca
+  aleatória em metade delas, e tipos máximos sorteados) chegaram ao custo do
+  Gurobi em 14 das 24 instâncias com gap (semente 0).
+
 # Results
 
 A FFD foi executada nas 111 instâncias. Em cada uma, o script conferiu se os
@@ -127,7 +189,7 @@ O gap é calculado por instância. O gap médio corresponde à média dos
 111 valores, incluindo as instâncias em que a FFD atingiu o ótimo.
 
 $$
-\mathrm{gap}(\%) =
+\mathrm{gap}(\\%) =
 100 \times \frac{C_{\mathrm{FFD}} - C_{\mathrm{ótimo}}}{C_{\mathrm{ótimo}}}.
 $$
 
