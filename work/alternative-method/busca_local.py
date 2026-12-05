@@ -115,6 +115,45 @@ def maxima_descida(inicial, por_grupo, tipos, distancia):
     return descida(inicial, por_grupo, tipos, distancia, maior_melhoria)
 
 
+def melhor_lote(atual, por_grupo, tipos, distancia):
+    """Escolhe a transferência de cópias do mesmo grupo com maior economia."""
+    melhor = None
+    maior_economia = 0.0
+    for origem, (carga, _, custo_origem) in enumerate(atual):
+        for destino, (outra, _, custo_destino) in enumerate(atual):
+            if origem == destino:
+                continue
+            for grupo in sorted({g for g, _ in carga}):
+                copias = [p for p in carga if p[0] == grupo]
+                demais = [p for p in carga if p[0] != grupo]
+                for quantidade in range(1, len(copias) + 1):
+                    nova_destino = outra + copias[:quantidade]
+                    tipo_destino = tipo_para_carga(nova_destino, por_grupo, tipos, distancia)
+                    if tipo_destino is None:
+                        break  # Mais cópias do mesmo grupo também seriam inviáveis.
+
+                    nova_origem = demais + copias[quantidade:]
+                    novo_custo_destino = tipo_destino.cost_per_km * distancia
+                    novo_custo_origem = 0.0
+                    if nova_origem:
+                        tipo_origem = tipo_para_carga(nova_origem, por_grupo, tipos, distancia)
+                        novo_custo_origem = tipo_origem.cost_per_km * distancia
+
+                    economia = (custo_origem + custo_destino
+                                - novo_custo_origem - novo_custo_destino)
+                    if economia <= maior_economia + 1e-9:
+                        continue
+
+                    maior_economia = economia
+                    melhor = atual.copy()
+                    melhor[destino] = (nova_destino, tipo_destino.truck_type, novo_custo_destino)
+                    if nova_origem:
+                        melhor[origem] = (nova_origem, tipo_origem.truck_type, novo_custo_origem)
+                    else:
+                        melhor.pop(origem)
+    return melhor
+
+
 def avaliar_instancia(instancia, grupos, frota):
     permitidos = instancia["types_allowed"].split("|")
     frota_valida = frota.loc[frota["truck_type"].astype(str).isin(permitidos)]
@@ -124,19 +163,27 @@ def avaliar_instancia(instancia, grupos, frota):
     inicio = perf_counter()
     inicial = decodificar(ordem_ffd(grupos), grupos, frota, instancia)
     resultados = {"ffd": (inicial, perf_counter() - inicio)}
+
     for nome, metodo in [("primeira", primeira_descida), ("maxima", maxima_descida)]:
         inicio = perf_counter()
         final = metodo(inicial, por_grupo, tipos, instancia["dist_km"])
         resultados[nome] = (final, perf_counter() - inicio)
+
+    primeira, tempo_primeira = resultados["primeira"]
+    inicio = perf_counter()
+    final = descida(primeira, por_grupo, tipos, instancia["dist_km"], melhor_lote)
+    tempo_lotes = perf_counter() - inicio
+    resultados["primeira_lotes"] = (final, tempo_primeira + tempo_lotes)
     return resultados
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compara primeira e máxima descida.")
+    parser = argparse.ArgumentParser(description="Compara a FFD e as variantes de busca local.")
     modo = parser.add_mutually_exclusive_group()
     modo.add_argument("instancia", nargs="?", help="Instância para exibir em detalhe")
     modo.add_argument("--todas", action="store_true", help="Gera o CSV das 111 instâncias")
     args = parser.parse_args()
+
     instancias = pd.read_csv(DADOS / "pre-processed" / "instances.csv").set_index("instance")
     grupos = pd.read_csv(DADOS / "pre-processed" / "groups.csv").groupby("instance")
     frota = pd.read_csv(DADOS / "raw" / "trucks.csv", comment="#")
@@ -155,11 +202,12 @@ def main():
                 linha[f"gap_{metodo}_pct"] = 100 * (custo - otimo) / otimo
                 linha[f"tempo_{metodo}_s"] = tempo
             linhas.append(linha)
+
         resumo = pd.DataFrame(linhas)
         arquivo = DADOS / "results" / "busca_local_metrics.csv"
         resumo.to_csv(arquivo, index=False)
         print(f"{len(resumo)} instâncias avaliadas. Resultados em data/results/{arquivo.name}")
-        for metodo in ["ffd", "primeira", "maxima"]:
+        for metodo in ["ffd", "primeira", "maxima", "primeira_lotes"]:
             gaps = resumo[f"gap_{metodo}_pct"]
             print(f"{metodo}: {(gaps.abs() < 1e-6).sum()} ótimos | gap médio {gaps.mean():.2f}%")
         return
@@ -167,8 +215,14 @@ def main():
     nome = args.instancia or "City_1_2022-04-05"
     if nome not in instancias.index:
         parser.error(f"Instância desconhecida: {nome}")
+
     resultados = avaliar_instancia(instancias.loc[nome], grupos.get_group(nome), frota)
-    for metodo, rotulo in [("ffd", "FFD"), ("primeira", "Primeira descida"), ("maxima", "Máxima descida")]:
+    for metodo, rotulo in [
+        ("ffd", "FFD"),
+        ("primeira", "Primeira descida"),
+        ("maxima", "Máxima descida"),
+        ("primeira_lotes", "Primeira descida + lotes"),
+    ]:
         solucao, _ = resultados[metodo]
         quantidades = [len(pacotes) for pacotes, _, _ in solucao]
         print(f"{rotulo}: {quantidades} | US$ {custo_total(solucao):.2f}")

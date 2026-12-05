@@ -76,6 +76,63 @@ pré-processamento. Já `custo_otimo` em `ffd_metrics.csv` vem do Gurobi.
 4. Ao final, o decodificador escolhe o tipo mais barato que atende cada
    carga e calcula o custo da viagem daquele caminhão.
 
+## Busca local (Gabriel)
+
+A FFD fornece a distribuição inicial. Cada movimento reavalia o tipo viável
+mais barato para as cargas alteradas, respeitando área, peso, tipos permitidos,
+disponibilidade e prazo. Se uma carga fica vazia, a viagem sai do custo total.
+
+1. **Primeira descida.** Testa transferir um pacote entre dois caminhões abertos.
+   Também tenta esvaziar um caminhão inteiro, colocando cada pacote no destino
+   viável de menor acréscimo de custo. Aceita a primeira redução encontrada e
+   recomeça. O esvaziamento testa uma redistribuição gulosa por origem.
+2. **Máxima descida.** Parte da mesma FFD e examina os mesmos movimentos.
+   A cada rodada, aceita a maior redução encontrada.
+3. **Primeira descida + lotes.** Começa onde a primeira descida parou.
+   Para cada par origem–destino e cada grupo presente na origem, testa
+   transferir 1, 2, … cópias desse grupo de uma vez. Aceita a maior economia
+   da rodada. Repete até que nenhuma transferência em lote reduza o custo.
+
+### Exemplo e resultados
+
+Em `City_49_2022-04-05`, a FFD forma cargas de 23 e 1 pacotes. Ao mover apenas
+um pacote, as cargas passam a 22 e 2, mas continuam exigindo os mesmos tipos
+de caminhão. As descidas individuais encerram em US$ 93,16. Transferir 11
+pacotes juntos permite usar dois caminhões de 9,6 m, com 12 pacotes em cada.
+O custo cai para US$ 78,13, igual ao ótimo de referência.
+
+| Método | Ótimos em 111 | Gap médio | Maior gap |
+|---|---:|---:|---:|
+| FFD | 87 | 1,23% | 19,23% |
+| Primeira descida | 89 | 1,11% | 19,23% |
+| Máxima descida | 89 | 1,11% | 19,23% |
+| Primeira descida + lotes | 102 | 0,21% | 4,08% |
+
+As duas descidas originais atingiram o mesmo custo em cada instância.
+Das 22 em que a primeira descida ficou acima do ótimo, os lotes reduziram
+o custo em 14 e atingiram o ótimo em 13. Restaram 9 instâncias com gap.
+O ganho decorre de avaliar redistribuições que alteram o tipo de caminhão
+mesmo quando mover só um pacote não traz economia. A busca termina quando
+esgota as melhorias da vizinhança examinada, sem garantia de ótimo global.
+
+### Execução e métricas
+
+Na raiz do repositório, execute um exemplo ou o conjunto completo:
+
+```bash
+devenv shell -- python work/alternative-method/busca_local.py City_49_2022-04-05
+devenv shell -- python work/alternative-method/busca_local.py --todas
+```
+
+O segundo comando grava uma linha por instância em
+`data/results/busca_local_metrics.csv`. Para cada método, o CSV registra
+custo, gap percentual em relação ao ótimo do Gurobi e tempo em segundos.
+A média inclui os gaps iguais a zero. O ótimo entra apenas na avaliação.
+
+`tempo_ffd_s` mede a construção. Os tempos das buscas começam com a FFD pronta.
+`tempo_primeira_lotes_s` já inclui a primeira descida e a etapa em lotes.
+O tempo total desse método é `tempo_ffd_s + tempo_primeira_lotes_s`.
+
 ## Reutilizar o código na busca local e no evolutivo
 
 Em um script Python na mesma pasta de `construtiva.py`, as funções podem
@@ -108,39 +165,6 @@ pares `(grupo, copia)` da instância. Passe essa permutação diretamente a
 `decodificar()`: a função respeita a ordem recebida. Para avaliar o
 indivíduo, some os custos dos caminhões retornados. `ordem_ffd()` fornece
 uma ordem inicial para incluir na população.
-
-## Executar a busca local
-
-Na raiz do repositório, execute o primeiro comando para ver as cargas e os
-custos de uma instância. O segundo avalia as 111 instâncias e grava uma linha
-por instância em `data/results/busca_local_metrics.csv`.
-
-```bash
-devenv shell -- python work/alternative-method/busca_local.py City_1_2022-04-05
-devenv shell -- python work/alternative-method/busca_local.py --todas
-```
-
-As duas estratégias partem da mesma FFD e examinam dois movimentos:
-
-1. **Transferir um pacote.** Move um pacote entre dois caminhões abertos,
-   recalcula o tipo viável mais barato para as cargas afetadas e remove o
-   caminhão de origem se ele ficar vazio.
-2. **Esvaziar um caminhão.** Tenta redistribuir todos os seus pacotes entre
-   os demais caminhões. Para cada pacote, escolhe o destino viável com o
-   menor acréscimo de custo. Se algum pacote ficar sem destino, descarta a
-   tentativa inteira. Essa regra gulosa avalia uma redistribuição por origem.
-
-A primeira descida aceita a primeira redução de custo encontrada, examinando
-as transferências individuais antes dos esvaziamentos. A máxima descida
-avalia os movimentos gerados e escolhe o de maior economia na rodada.
-Após cada melhoria, a busca recomeça a partir da nova solução. Ela termina
-quando nenhum dos movimentos examinados reduz o custo.
-
-O CSV identifica a instância e o custo ótimo do Gurobi. Para cada método
-(`ffd`, `primeira` e `maxima`), registra o custo, o gap percentual e o tempo
-em segundos. Os tempos das descidas começam com a FFD pronta. Para obter o
-tempo de construção e melhoria, some `tempo_ffd_s` a `tempo_primeira_s` ou
-a `tempo_maxima_s`, conforme a estratégia.
 
 # Results
 
@@ -178,28 +202,12 @@ $$
 
 # Assessment
 
-## Comparação da busca local com a FFD
-
-| Método | Instâncias no ótimo do Gurobi | Gap médio nas 111 instâncias |
-|---|---:|---:|
-| FFD | 87 | 1,23% |
-| Primeira descida | 89 | 1,11% |
-| Máxima descida | 89 | 1,11% |
-
-As duas descidas chegaram ao mesmo custo em cada instância. Das 24 em que a
-FFD ficou acima do ótimo, a busca local atingiu o ótimo em duas. Os valores
-abaixo estão em dólares, arredondados aos centavos.
-
-| Instância | Custo da FFD | Custo após a busca local | Economia |
-|---|---:|---:|---:|
-| `City_1_2022-04-05` | 11.087,67 | 10.415,69 | 671,98 |
-| `City_54_2022-04-05` | 37.887,05 | 35.442,73 | 2.444,33 |
-
-Nas 22 instâncias restantes acima do ótimo, a busca terminou sem encontrar
-uma melhoria com os movimentos examinados. Em `City_10_2022-04-05`, a própria
-FFD já atingiu o ótimo de US$ 32.075,55. Ambas as descidas mantiveram a
-distribuição `[21, 21, 11]`.
+A construtiva já fornece uma solução inicial e uma linha de base para as
+111 instâncias. As 24 instâncias com custo acima do ótimo permitem avaliar
+em quais casos a redistribuição de pacotes ou a mudança de ordem reduz o
+custo da frota.
 
 A comparação final do grupo incluirá custo, gap e tempo de execução.
-O CSV da busca local já reúne essas medidas para a FFD e as duas descidas.
-Para o evolutivo, o plano prevê dez sementes por instância.
+O CSV atual da FFD registra os custos e o gap. A medição de tempo ainda
+será incorporada à comparação entre os três métodos. Para o evolutivo,
+o plano prevê dez sementes por instância.
