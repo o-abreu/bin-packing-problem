@@ -22,13 +22,12 @@ abstract: |
   capacidade de área, capacidade de peso e custo por quilômetro explícitos.
   Adotamos a política de viagem direta, que transforma cada rota em uma
   instância independente de VSBPP e faz do ótimo do empacotamento um limite
-  superior para o custo do roteamento subjacente. O modelo é um programa linear
-  inteiro misto com restrições de quebra de simetria; o plano experimental
-  prevê solução exata por um solver comercial (Gurobi) e um de código aberto
-  (HiGHS), comparando status, valor da função objetivo, tempo de processamento
-  e gap de otimalidade, além de um método alternativo (heurística construtiva e
-  meta-heurística) para as instâncias de maior porte. Os resultados
-  experimentais estão em elaboração e serão incorporados à versão final.
+  superior para o custo do roteamento subjacente inteiro misto com restrições
+  de quebra de simetria, resolvido por um solver comercial (Gurobi) e um de código
+  aberto (HiGHS), e comparado a um método alternativo formado por uma heurística construtiva, busca local e um
+  algoritmo evolutivo. Os dois solvers obtiveram o ótimo nas 111 instâncias;
+  a heurística construtiva com busca local em lotes chegou ao ótimo em 102
+  delas, e o algoritmo evolutivo, na melhor de dez execuções, em todas..
 keywords: [
   bin packing,
   empacotamento com caixas de tamanho variável,
