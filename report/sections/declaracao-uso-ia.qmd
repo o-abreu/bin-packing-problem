@@ -17,7 +17,8 @@ resultados reportados.
 
 Não foram produzidos por IA os dados, a instância, os resultados numéricos nem
 as conclusões: toda solução reportada provém de execuções dos solvers sobre os
-arquivos em `data/raw/`, reproduzíveis a partir do código versionado. A
+arquivos em `data/raw/`, reproduzíveis a partir do código versionado. Os resultados 
+do algoritmo evolutivo, obtidos com apoio de IA, também são reproduzíveis a partir do código versionado. A
 formulação do modelo, a escolha das instâncias e a interpretação dos resultados
 são de responsabilidade humana, assim como a decisão final sobre o que consta no
 relatório.
@@ -74,9 +75,8 @@ também foi utilizado o **ChatGPT (OpenAI)** com o modelo **GPT-6.2 Astra**.
 
 ## Algoritmo evolutivo
 
-No algoritmo evolutivo (@sec-evolutivo), o **Claude (Anthropic)** acompanhou o
-desenho, o código, os experimentos e a redação, feitos pela autora
-responsável, administrando erros e orientações.
+No algoritmo evolutivo (@sec-evolutivo), o Claude (Anthropic) apoiou o desenho, o código, 
+os experimentos e a redação, com revisão da autora responsável.
 
 ## Controles e verificação
 
