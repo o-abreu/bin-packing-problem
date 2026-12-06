@@ -25,7 +25,7 @@ relatório.
 
 ## Ambiente e configuração
 
-Todo o uso ocorreu por meio do **OpenCode**, um _agent harness_ de código aberto
+Exceto onde indicado nas subseções seguintes, o uso ocorreu por meio do **OpenCode**, um _agent harness_ de código aberto
 executado localmente, cuja configuração é versionada de forma declarativa (Nix +
 Home Manager) no repositório público
 [`o-abreu/nix-config`](https://github.com/o-abreu/nix-config), no estado do
