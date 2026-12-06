@@ -105,6 +105,10 @@ base = {
 
 {{< include sections/solucao-solvers.qmd >}}
 
+{{< include sections/metodo-alternativo.qmd >}}
+
+{{< include sections/conclusao.qmd >}}
+
 {{< include sections/disponibilidade.qmd >}}
 
 {{< include sections/declaracao-uso-ia.qmd >}}

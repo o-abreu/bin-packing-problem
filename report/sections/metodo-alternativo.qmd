@@ -1,0 +1,124 @@
+# Método de solução alternativo {#sec-metodo-alternativo}
+
+## Heurística construtiva First Fit Decreasing {#sec-ffd}
+
+```{python}
+#| label: indicadores-ffd
+#| include: false
+import pandas as pd
+
+metricas_ffd = pd.read_csv("../data/results/ffd_metrics.csv")
+gaps_ffd = metricas_ffd["gap_pct"]
+n_instancias_ffd = len(metricas_ffd)
+n_otimos_ffd = int((gaps_ffd.abs() < 1e-6).sum())
+percentual_otimos_ffd = 100 * n_otimos_ffd / n_instancias_ffd
+```
+
+Escolhemos a *First Fit Decreasing* (FFD) como ponto de partida por ser uma
+heurística clássica de empacotamento, com uma regra simples de implementar e
+interpretar. Na versão unidimensional, os itens são ordenados por tamanho
+decrescente e cada um é colocado no primeiro compartimento em que cabe
+[@johnson1974]. Adaptamos essa ideia à frota heterogênea usando a área de piso
+como critério de ordenação. Assim, os pacotes que exigem mais espaço são
+alocados primeiro. Em caso de empate, damos prioridade ao pacote mais pesado.
+
+A implementação percorre os pacotes nessa ordem. Para cada pacote, testamos
+as cargas abertas na ordem em que foram criadas. O pacote entra na primeira
+carga que algum tipo de caminhão permitido consegue transportar, respeitando
+os limites de área e peso, a janela de consolidação de quatro horas e o prazo
+de entrega. Se nenhuma carga puder recebê-lo, abrimos uma nova. Depois de
+distribuir todos os pacotes, escolhemos, para cada carga, o caminhão viável
+de menor custo por quilômetro. O custo de cada viagem é dado pelo custo por
+quilômetro desse veículo multiplicado pela distância da rota.
+
+A FFD produziu uma solução viável para as `{python} n_instancias_ffd`
+instâncias avaliadas. Em cada uma, conferimos se todos os pacotes apareciam
+exatamente uma vez na distribuição final. Em seguida, comparamos o custo da
+frota com o ótimo obtido pelo Gurobi. A FFD atingiu o mesmo custo em
+`{python} n_otimos_ffd` instâncias (`{python} ptbr(percentual_otimos_ffd, 1)`%).
+O desvio percentual médio foi de `{python} ptbr(gaps_ffd.mean(), 2)`%,
+considerando também os casos em que o desvio foi zero. O maior desvio
+observado foi de `{python} ptbr(gaps_ffd.max(), 2)`%.
+
+A instância `City_1_2022-04-05` ajuda a entender de onde vem essa diferença.
+Os 12 pacotes eram idênticos. A FFD colocou nove na primeira carga e três
+na segunda, exigindo um caminhão de 16,5 m e outro de 9,6 m, ao custo total
+de US\$ 11.087,67. Ao mover um pacote da primeira carga para a segunda,
+a distribuição passou para oito e quatro. Com isso, a primeira carga passou
+a caber em um caminhão de 12,5 m e a segunda continuou cabendo no de 9,6 m.
+O custo caiu para US\$ 10.415,69, uma economia de US\$ 671,98 nas mesmas
+duas viagens.
+
+Nesse exemplo, a FFD aceitou o nono pacote porque ele ainda cabia na primeira
+carga. A decisão era viável, mas exigia um veículo mais caro. Como os pacotes
+eram idênticos, mudar a ordem de entrada produziria a mesma distribuição.
+A comparação com o solver mostrou quanto ainda era possível economizar,
+e a transferência mostrou como obter essa economia. Essa possibilidade de
+rever uma carga já formada motivou a aplicação da busca local à solução
+inicial da FFD.
+
+## Busca local {#sec-busca-local}
+
+A busca local parte da distribuição construída pela FFD e tenta reduzir o
+custo da frota redistribuindo pacotes entre os caminhões já abertos.
+A cada movimento, reavaliamos as cargas de origem e de destino e escolhemos
+o tipo de caminhão mais barato que atende a cada uma. Essa verificação
+considera a área, o peso, a janela de consolidação e os prazos de entrega.
+Se todos os pacotes de uma carga forem redistribuídos, a viagem correspondente
+é eliminada.
+
+Comparamos duas estratégias que examinam os mesmos tipos de movimento.
+A primeira consiste em transferir um pacote de um caminhão para outro.
+Também tentamos esvaziar um caminhão inteiro, distribuindo seus pacotes,
+um a um, entre as demais cargas. Na **primeira descida**, aceitamos o primeiro
+movimento que reduz o custo total e recomeçamos a busca. Na **máxima descida**,
+avaliamos os movimentos disponíveis e escolhemos aquele que produz a maior
+redução. Em ambas, a busca termina quando nenhum dos movimentos examinados
+melhora a solução.
+
+As duas estratégias obtiveram o mesmo custo em cada uma das 111 instâncias.
+Para investigar por que ainda havia soluções acima do ótimo, acrescentamos
+uma etapa de **transferência em lotes** ao final da primeira descida. Nessa
+etapa, escolhemos uma carga de origem, uma de destino e um grupo de pacotes.
+Testamos a transferência de uma, duas ou mais cópias desse grupo de uma só
+vez. A cada rodada, aplicamos a transferência viável de maior economia e
+repetimos a busca enquanto houver redução de custo.
+
+A instância `City_49_2022-04-05` mostra por que essa mudança faz diferença.
+A FFD distribuiu os 24 pacotes em duas cargas, com 23 pacotes na primeira
+e um na segunda. Mover um único pacote produzia a distribuição de 22 e dois,
+que ainda exigia os mesmos tipos de caminhão. Como o custo permanecia em
+US\$ 93,16, as duas estratégias de descida encerravam a busca. Ao transferir
+11 pacotes de uma só vez, chegamos a duas cargas de 12 pacotes, cada uma
+atendida por um caminhão de 9,6 m. O custo caiu para US\$ 78,13, igual ao
+ótimo obtido pelo Gurobi.
+
+```{=latex}
+\begin{table}[htbp]
+\centering
+\caption{Resultados da busca local nas 111 instâncias. Os desvios são relativos ao ótimo do Gurobi.}
+\label{tab:busca-local}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\hline
+Método & Ótimos & Gap médio & Maior gap \\
+\hline
+FFD               &  87 & 1,23\% & 19,23\% \\
+Primeira descida  &  89 & 1,11\% & 19,23\% \\
+Máxima descida    &  89 & 1,11\% & 19,23\% \\
+Primeira + lotes  & 102 & 0,21\% &  4,08\% \\
+\hline
+\end{tabular}
+\end{table}
+```
+
+Das 22 instâncias em que a primeira descida terminou acima do ótimo, a
+transferência em lotes reduziu o custo em 14 e atingiu o ótimo em 13.
+Nesse conjunto, ampliar os movimentos permitidos teve mais efeito do que
+trocar a primeira melhora pela melhor da rodada. Isso ocorre porque o custo
+de uma viagem só muda quando a redistribuição permite trocar o tipo de
+caminhão ou eliminar uma viagem. Em nove instâncias, ainda havia diferença
+em relação ao ótimo. A comparação com o solver permitiu medir essa diferença,
+pois esgotar as transferências examinadas pela busca local não garante que
+todas as distribuições possíveis tenham sido avaliadas.
