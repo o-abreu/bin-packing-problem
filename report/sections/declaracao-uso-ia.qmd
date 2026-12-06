@@ -72,6 +72,12 @@ bibliotecas), `kaggle` (acesso ao conjunto de dados), `github`, `nixos`,
 `providers/` (`deepseek` e `opencode-go`). Na etapa das heurísticas,
 também foi utilizado o **ChatGPT (OpenAI)** com o modelo **GPT-6.2 Astra**.
 
+## Algoritmo evolutivo
+
+No algoritmo evolutivo (@sec-evolutivo), o **Claude (Anthropic)** acompanhou o
+desenho, o código, os experimentos e a redação, feitos pela autora
+responsável, administrando erros e orientações.
+
 ## Controles e verificação
 
 Três controles foram adotados: (i) ambiente reprodutível, com dependências
