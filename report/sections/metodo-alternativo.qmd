@@ -122,3 +122,194 @@ caminhão ou eliminar uma viagem. Em nove instâncias, ainda havia diferença
 em relação ao ótimo. A comparação com o solver permitiu medir essa diferença,
 pois esgotar as transferências examinadas pela busca local não garante que
 todas as distribuições possíveis tenham sido avaliadas.
+
+## Algoritmo evolutivo {#sec-evolutivo}
+
+```{python}
+#| label: indicadores-evolutivo
+#| include: false
+evo = pd.read_csv("../data/results/evolutivo_metrics.csv")
+evo["otimo"] = evo["gap_pct"].abs() < 1e-6
+por_inst = evo.groupby("instancia").agg(
+    melhor=("gap_pct", "min"), media=("gap_pct", "mean"),
+    todas=("otimo", "all"), alguma=("otimo", "any"),
+    tempo_10=("tempo_s", "sum"))
+n_exec_evo = len(evo)
+n_sementes_evo = evo["semente"].nunique()
+n_inst_evo = len(por_inst)
+n_otimos_melhor = int(por_inst["alguma"].sum())
+n_otimos_todas = int(por_inst["todas"].sum())
+otimos_por_semente = evo.groupby("semente")["otimo"].sum()
+gap_medio_evo = por_inst["media"].mean()
+maior_gap_evo = por_inst["media"].max()
+ger_min, ger_max = int(evo["geracoes"].min()), int(evo["geracoes"].max())
+n_estagnacao = int((evo["parada"] == "estagnacao").sum())
+tempo_mediano_evo = evo["tempo_s"].median()
+tempo_medio_evo = evo["tempo_s"].mean()
+tempo_max_evo = evo["tempo_s"].max()
+inst_tempo_max = evo.loc[evo["tempo_s"].idxmax(), "instancia"]
+
+solv = pd.read_csv("../data/results/solver_metrics.csv")
+tempo_solver = solv.groupby("solver")["tempo_s"].agg(["mean", "max"])
+caso = solv[solv["instance"] == inst_tempo_max].set_index("solver")["tempo_s"]
+tempo_caso_gurobi = caso["Gurobi"]
+tempo_caso_highs = caso["HiGHS"]
+n_sementes_caso = int(evo.loc[evo["instancia"] == inst_tempo_max, "otimo"].sum())
+tempo_caso_evo = evo.loc[evo["instancia"] == inst_tempo_max, "tempo_s"].mean()
+
+# Instâncias de grupo único em que a FFD fica acima do ótimo.
+grupos_inst = solv[solv["solver"] == "Gurobi"].set_index("instance")["n_groups"]
+acima_ffd = metricas_ffd.loc[metricas_ffd["gap_pct"] > 1e-6, "instancia"]
+n_acima_ffd = len(acima_ffd)
+n_unico_acima = int((grupos_inst.reindex(acima_ffd) == 1).sum())
+```
+
+A busca local termina no primeiro ótimo local da vizinhança examinada.
+Para escapar desses pontos, implementamos um **algoritmo genético**, uma
+meta-heurística baseada em população. Em vez de melhorar uma única solução,
+ele mantém um conjunto de soluções candidatas e as recombina ao longo de
+gerações. O comportamento de uma meta-heurística depende do equilíbrio
+entre **intensificação**, que concentra a busca perto das melhores soluções
+já encontradas, e **diversificação**, que leva a busca a regiões ainda não
+exploradas [@blum2003]. Os operadores descritos a seguir foram escolhidos
+para cumprir cada um desses papéis.
+
+### Representação e decodificação
+
+Uma representação natural para empacotamento é uma permutação dos pacotes,
+que o decodificador da FFD transforma em cargas pelo critério de primeiro
+encaixe. Essa representação, porém, não alcança o ótimo em parte das
+instâncias. Das `{python} n_acima_ffd` instâncias em que a FFD ficou acima
+do ótimo, `{python} n_unico_acima` têm um único grupo de pacotes idênticos.
+Nelas, qualquer ordem produz a mesma distribuição, porque o primeiro encaixe
+sempre enche a primeira carga até o limite. Em `City_1_2022-04-05`, por
+exemplo, toda ordem gera as cargas de nove e três pacotes, enquanto o ótimo
+exige parar a primeira carga em oito pacotes para usar um caminhão menor.
+
+Por isso, cada indivíduo tem duas partes: a **ordem** dos pacotes e o
+**tipo máximo** de cada carga. O tipo máximo indica o caminhão mais caro que
+aquela carga pode usar, na lista de tipos permitidos ordenada por custo por
+quilômetro. O vetor de tipos máximos tem $m$ posições, o mesmo teto de
+caminhões do modelo exato, calculado com o custo da FFD como limite
+superior. O decodificador percorre a ordem pelo critério de primeiro
+encaixe, mas só aceita um pacote em uma carga se ela continuar cabendo em um
+caminhão até o seu tipo máximo. Quando nenhuma carga aceita o pacote, abre
+uma nova. Uma carga além do vetor, ou cujo tipo máximo não comporta nem o
+primeiro pacote, pode usar todos os tipos. Assim, todo indivíduo produz uma
+solução viável, e a aptidão é o custo total da frota, a minimizar.
+
+### Operadores
+
+A população inicial tem 60 indivíduos. Um deles é a própria solução da FFD,
+com a ordem da FFD e todos os tipos máximos no caminhão mais caro. Cerca de
+metade usa a ordem da FFD com tipos máximos sorteados, e o restante tem
+ordem e tipos sorteados. Os pais são escolhidos por **torneio** de três
+indivíduos. A ordem é recombinada pelo **cruzamento OX** (_order crossover_),
+que preserva um trecho de um dos pais e completa o filho na ordem relativa
+do outro, mantendo uma permutação válida. Os tipos máximos são recombinados
+pelo cruzamento uniforme. A taxa de cruzamento é 0,9. A **mutação** troca ou
+reinsere um pacote na ordem, com probabilidade 0,3 por filho, e sobe ou
+desce um tipo em cada posição do vetor de tipos máximos, com probabilidade
+$1/m$. O **elitismo** preserva os dois melhores indivíduos de cada geração.
+
+Nessa configuração, a intensificação vem do torneio, do elitismo e dos
+indivíduos derivados da FFD, que concentram a busca em torno de boas
+soluções. A diversificação vem da mutação e dos indivíduos sorteados na
+população inicial, que mantêm a variedade e evitam a convergência prematura.
+Como a solução da FFD está na população inicial e o elitismo nunca a
+descarta sem uma melhor, o custo final nunca supera o da FFD.
+
+A execução para após 200 gerações, 50 gerações sem melhora ou 30 s, o que
+ocorrer primeiro. Cada instância foi resolvida com `{python} n_sementes_evo`
+sementes, num total de `{python} ptbr(n_exec_evo)` execuções. O custo ótimo
+dos solvers foi usado apenas na avaliação, nunca no critério de parada.
+Todas as `{python} ptbr(n_estagnacao)` execuções pararam por estagnação,
+entre `{python} ger_min` e `{python} ger_max` gerações.
+
+### Ajuste da população
+
+A primeira rodada usou 30 indivíduos. Nela, a melhor semente chegou ao ótimo
+em 110 instâncias, e as dez sementes em 107. Comparamos então quatro
+configurações nas três instâncias com menos sementes no ótimo, variando o
+tamanho da população (30 ou 60) e o limite de estagnação (50 ou 150
+gerações). Dobrar a população aumentou o número de sementes no ótimo nas
+três instâncias, com cerca do dobro do tempo. Estender a estagnação custou
+mais tempo para um ganho menor. Adotamos a população de 60 com estagnação de
+50 gerações. Como o ajuste usou instâncias do próprio conjunto avaliado, os
+resultados tendem a ser otimistas para instâncias novas.
+
+### Resultados e comparação com os solvers
+
+Considerando a melhor das dez sementes, o evolutivo atingiu o ótimo dos
+solvers em `{python} n_otimos_melhor` das `{python} n_inst_evo` instâncias.
+Em `{python} n_otimos_todas` delas, as dez sementes chegaram ao ótimo, e cada
+semente, isoladamente, chegou ao ótimo em `{python} int(otimos_por_semente.min())`
+a `{python} int(otimos_por_semente.max())` instâncias. As
+`{python} n_unico_acima` instâncias de grupo único, que a ordem sozinha não
+melhorava, foram resolvidas em todas as sementes, o que confirma o papel do
+vetor de tipos máximos. O gap médio entre sementes foi de
+`{python} ptbr(gap_medio_evo, 2)`%, e o maior, de
+`{python} ptbr(maior_gap_evo, 2)`%. A tabela a seguir reúne os métodos.
+
+```{=latex}
+\begin{table*}[htbp]
+\centering
+\caption{Comparação dos métodos nas 111 instâncias. Os gaps são relativos ao ótimo do Gurobi. Os tempos são por instância, em segundos; os das descidas incluem a construção da FFD.}
+\label{tab:comparacao}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\hline
+Método & Ótimos & Gap médio & Maior gap & Tempo médio (s) & Tempo máximo (s) \\
+\hline
+FFD                                 &  87 & 1,23\% & 19,23\% &  0,004 &     0,012 \\
+Primeira descida                    &  89 & 1,11\% & 19,23\% &  0,006 &     0,043 \\
+Máxima descida                      &  89 & 1,11\% & 19,23\% &  0,006 &     0,046 \\
+Primeira descida + lotes            & 102 & 0,21\% &  4,08\% &  0,006 &     0,050 \\
+Evolutivo (uma execução, média das 10 sementes) & 108 & 0,03\% &  2,90\% &  1,23 &    13,78 \\
+Evolutivo (melhor de 10 sementes)   & 111 & 0,00\% &  0,00\% & 12,34 &   127,99 \\
+Gurobi                              & 111 & 0,00\% &  0,00\% &  0,04 &     1,82 \\
+HiGHS                               & 111 & 0,00\% &  0,00\% & 20,12 & 2.180,41 \\
+\hline
+\end{tabular}
+\end{table*}
+```
+
+Na linha da média, uma instância conta como ótima somente quando as dez
+sementes chegaram ao ótimo. Na linha da melhor semente, o tempo é a soma das
+dez execuções, que é o custo de obter aquele resultado.
+
+O tempo mediano de uma execução do evolutivo foi de
+`{python} ptbr(tempo_mediano_evo, 2)` s, e o maior, de
+`{python} ptbr(tempo_max_evo, 2)` s, em `{python} inst_tempo_max`. Nessa
+mesma instância, o evolutivo levou em média `{python} ptbr(tempo_caso_evo, 2)` s
+por execução, o Gurobi `{python} ptbr(tempo_caso_gurobi, 2)` s e o HiGHS
+`{python} ptbr(tempo_caso_highs, 2)` s. Esses tempos, porém, foram medidos em
+máquinas diferentes: o evolutivo rodou em uma máquina de dois núcleos, com um
+núcleo por execução, e os solvers em um processador de 20 núcleos com oito
+_threads_. A comparação de tempo é, portanto, apenas indicativa. Os custos
+não dependem da máquina, pois o sorteio depende só da semente.
+
+### Análise crítica
+
+O evolutivo encontrou soluções de mesmo custo que as dos solvers em todas as
+instâncias, mas os dois resultados têm naturezas diferentes. Os solvers
+provam a otimalidade: o limite inferior obtido no _branch-and-bound_
+coincide com o custo da solução. O evolutivo não produz nenhum limite e, por
+isso, não consegue saber se chegou ao ótimo. Só pudemos afirmar que ele
+chegou porque já conhecíamos o valor dos solvers. Sem essa referência, o
+critério de parada por estagnação também não distingue um ótimo de uma
+solução em que a população apenas deixou de melhorar, como ocorreu nas
+sementes que terminaram acima do ótimo.
+
+Neste conjunto, as instâncias são pequenas depois da agregação em grupos, e o
+Gurobi resolveu todas em menos de dois segundos. Nesse cenário, o modelo exato
+é a melhor escolha, pois entrega a solução e a prova de otimalidade em pouco
+tempo. O HiGHS mostra o outro lado: em `{python} inst_tempo_max`, o solver de
+código aberto levou mais de meia hora, enquanto uma execução do evolutivo
+levou em média `{python} ptbr(tempo_caso_evo, 2)` s e chegou ao ótimo em
+`{python} n_sementes_caso` das `{python} n_sementes_evo` sementes. O método alternativo se justifica, portanto, quando o solver
+disponível não resolve a instância em tempo hábil ou quando o problema cresce
+além do alcance do modelo exato. Nesses casos, a solução do evolutivo também
+pode servir como limite superior inicial para o solver. Uma possibilidade não
+testada é aplicar a busca em lotes aos melhores indivíduos (um algoritmo
+memético), para as sementes que ainda terminam acima do ótimo.
