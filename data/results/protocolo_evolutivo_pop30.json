@@ -1,0 +1,44 @@
+{
+  "metodo": "algoritmo evolutivo (ordem + tipo máximo por carga)",
+  "parametros": {
+    "tamanho_populacao": 30,
+    "tamanho_torneio": 3,
+    "taxa_cruzamento": 0.9,
+    "prob_mutacao_ordem": 0.3,
+    "elite": 2,
+    "max_geracoes": 200,
+    "max_geracoes_sem_melhora": 50,
+    "tempo_max_s": 30
+  },
+  "sementes": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "execucoes": 1110,
+  "processos_paralelos": 2,
+  "soma_tempos_execucoes_s": 660.2,
+  "duracao_ultima_sessao_s": 332.6,
+  "tempo_medido": "algoritmo_evolutivo() com a FFD pronta, por execução",
+  "data_hora_utc": "2026-12-04T23:59:12+00:00",
+  "python": "3.13.18",
+  "pandas": "3.0.5",
+  "maquina": {
+    "sistema": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "processador": "Intel(R) Xeon(R) Processor",
+    "nucleos": 2
+  },
+  "sha256_entradas": {
+    "data/pre-processed/instances.csv": "a4f3d812c552d25cee684bbfa00520c9f852e8635e9c69c13d1a0f945e304684",
+    "data/pre-processed/groups.csv": "973006956a9024359718176dc6a19540a172e27b59b4c6d844a9dc477add3756",
+    "data/raw/trucks.csv": "09755e9e4cb079187e7722e786f488fd67816625b650a6236f1815115c07d003",
+    "data/results/solver_metrics.csv": "edbb009e4c27ec58bd56e67310a0dbc58bbee8ded045aea7fb17d766ed02bd97"
+  }
+}
