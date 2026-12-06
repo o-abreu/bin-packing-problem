@@ -27,7 +27,7 @@ abstract: |
   aberto (HiGHS), e comparado a um método alternativo formado por uma heurística construtiva, busca local e um
   algoritmo evolutivo. Os dois solvers obtiveram o ótimo nas 111 instâncias;
   a heurística construtiva com busca local em lotes chegou ao ótimo em 102
-  delas, e o algoritmo evolutivo, na melhor de dez execuções, em todas..
+  delas, e o algoritmo evolutivo, na melhor de dez execuções, em todas.
 keywords: [
   bin packing,
   empacotamento com caixas de tamanho variável,
