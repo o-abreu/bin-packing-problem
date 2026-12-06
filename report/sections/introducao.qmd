@@ -88,5 +88,5 @@ implementar um método de solução alternativo (heurística construtiva e, para
 instâncias maiores, meta-heurística); e (iv) comparar criticamente as duas
 abordagens quanto à qualidade da solução, ao esforço computacional e à
 aplicabilidade prática. A seção de Metodologia apresenta a base de dados e a
-formulação; as seções de solução via solvers, de método alternativo e de
-conclusão serão incorporadas à medida que os experimentos forem concluídos.
+formulação; as seções seguintes apresentam a solução via solvers, o método
+alternativo e a conclusão.
