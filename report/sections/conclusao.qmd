@@ -1,0 +1,44 @@
+# Conclusão {#sec-conclusao}
+
+Neste trabalho, avaliamos como distribuir pacotes entre caminhões de
+diferentes capacidades e custos, respeitando os limites de área e peso e os
+prazos de entrega. Para as 111 instâncias avaliadas, Gurobi e HiGHS
+encontraram o mesmo custo ótimo. Esses valores serviram de referência para
+responder a uma questão prática do projeto: quanto se perde ao montar as
+cargas com uma regra simples e quanto se pode recuperar ao rever essa
+distribuição?
+
+A FFD atingiu o ótimo em 87 das 111 instâncias, com desvio médio de 1,23%.
+Parte desse resultado se explica pelas 44 instâncias que já podiam ser
+resolvidas por inspeção no pré-processamento. Entre as 67 restantes, a FFD
+também encontrou o ótimo em 43. Partindo da mesma construção, as duas
+estratégias de descida chegaram ao ótimo em 89 instâncias. Quando a busca
+passou a considerar transferências de vários pacotes de uma vez, esse número
+subiu para 102. O evolutivo atingiu o ótimo nas 111 instâncias quando
+consideramos a melhor de dez execuções por instância. Em 108 delas, as dez
+execuções chegaram ao ótimo.
+
+Um dos principais aprendizados foi perceber que duas distribuições com o
+mesmo número de viagens podem ter custos diferentes. Ao examinar as cargas
+individualmente, vimos que a transferência de um único pacote podia permitir
+a troca de um caminhão por outro mais barato. Em outros casos, mover apenas
+um pacote mantinha os mesmos tipos de veículo, e a economia só aparecia ao
+transferir um lote. Identificar quais movimentos valia a pena testar foi um
+dos desafios da implementação, pois as duas cargas envolvidas precisavam
+continuar atendendo às restrições depois de cada mudança.
+
+Para o planejamento logístico, a FFD permite montar uma primeira proposta
+de carregamento, e a busca em lotes oferece uma forma de reduzir seu custo
+antes de definir a frota. Quando a decisão exige comprovar o menor custo
+possível, o modelo exato fornece essa referência. Essa comprovação também
+foi importante para avaliar o evolutivo: conseguimos identificar quando
+uma execução chegou ao ótimo porque já conhecíamos o valor obtido pelos
+solvers.
+
+Como trabalho futuro, propomos incorporar o posicionamento físico dos pacotes
+no piso do caminhão. No modelo atual, verificamos se a soma das áreas cabe na
+área disponível. Considerar também o comprimento, a largura e as orientações
+permitidas de cada pacote permitiria verificar se o carregamento pode ser
+executado sem sobreposição. Outra direção é testar os métodos em novas rotas
+e datas, especialmente porque os parâmetros do evolutivo foram ajustados com
+instâncias do próprio conjunto avaliado.
